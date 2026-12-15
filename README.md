@@ -21,7 +21,6 @@ This workflow uses the v4 release in `../ratgtex/v4/`.
 - `v4/{tissue}/fastq_map.txt`
 - `v4/{tissue}/rat_ids.txt`
 - `v4/{tissue}/{tissue}.aFC.tsv`
-- `v4/{tissue}/{tissue}.cis_qtl_all_pvals.tsv.gz`
 - `v4/{tissue}/{tissue}.{modality}.cis_qtl_signif.txt.gz`
 - `v4/{tissue}/{tissue}.expr.log2.bed.gz`
 - `v4/{tissue}/{tissue}.expression.trans_qtl_pairs.txt.gz`
@@ -42,7 +41,6 @@ This workflow uses the v4 release in `../ratgtex/v4/`.
 - `medianGeneExpression.v4.tsv.gz`
 - `tissue_info.v4.tsv`
 - `topExpressedGene.v4.tsv`
-- `cis_pvals/{tissue}.v4.zip`
 - `covar/covar.{tissue}.{modality}.v4.tsv`
 - `eqtl/all_gene_esnps.v4.zip`
 - `eqtl/eqtls_indep.v4_rn8.tsv`

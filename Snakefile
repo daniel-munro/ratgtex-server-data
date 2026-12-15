@@ -65,8 +65,6 @@ rule all:
         ##
         expand("data/v4/xqtl/cis_qtl_signif.{tissue}.{modality}.v4_rn8.txt.gz", tissue=tissues_merged, modality=modalities),
         expand("data/v4/xqtl/trans_qtl_pairs.{tissue}.expression.v4_rn8.txt.gz", tissue=tissues_merged),
-        ##
-        expand("data/v4/cis_pvals/{tissue}.v4.zip", tissue=tissues_merged),
 
 ############################
 ## Metadata and reference ##
@@ -326,12 +324,3 @@ rule all_gene_esnps:
     retries: 2
     shell:
         "python3 scripts/all_gene_esnps.py ../ratgtex v4 data/v4 {params.tissues}"
-
-rule cis_pvals:
-    """Save all expression cis p-values in zip archive of per-gene files"""
-    input:
-        pvals = "../ratgtex/v4/{tissue}/{tissue}.expression.cis_qtl_all_pvals.tsv.gz",
-    output:
-        zip = "data/v4/cis_pvals/{tissue}.v4.zip"
-    shell:
-        "python3 scripts/all_cis_pvals.py ../ratgtex v4 data/v4 {wildcards.tissue}"
