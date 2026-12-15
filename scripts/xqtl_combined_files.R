@@ -30,8 +30,8 @@ tissues <- args[4:length(args)]
 
 input_genes <- str_glue("{outdir}/gene.v4.tsv")
 input_alleles <- str_glue("{indir}/geno/alleles.tsv.gz")
-input_xqtl_assoc_template <- "{indir}/v4/{tissue}/pheast/output/qtl/{modality}.cis_qtl.txt.gz"
-input_xqtl_indep_template <- "{indir}/v4/{tissue}/pheast/output/qtl/{modality}.cis_independent_qtl.txt.gz"
+input_xqtl_assoc_template <- "{indir}/{tissue}/pheast/output/qtl/{modality}.cis_qtl.txt.gz"
+input_xqtl_indep_template <- "{indir}/{tissue}/pheast/output/qtl/{modality}.cis_independent_qtl.txt.gz"
 
 output_assoc <- str_glue("{outdir}/xqtl/top_assoc.{modality}.v4_rn8.tsv")
 output_indep <- str_glue("{outdir}/xqtl/xqtls_indep.{modality}.v4_rn8.tsv")

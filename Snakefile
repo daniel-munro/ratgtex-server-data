@@ -1,6 +1,6 @@
 from pathlib import Path
 
-configfile: "../ratgtex/config.yaml"
+configfile: "../ratgtex/v4/config.yaml"
 
 tissues_separate = sorted([tissue for tissue in config["tissues"] if Path(f"../ratgtex/v4/{tissue}").exists()])
 tissues_all = sorted(tissues_separate + list(config["merged_tissues"].keys()))
@@ -31,6 +31,7 @@ rule all:
         "data/v4/tissue_info.v4.tsv",
         ##
         "data/v4/gene.v4.tsv",
+        "data/v4/gene_status.v4.tsv",
         "data/v4/autocomplete.v4.json",
         ##
         "data/v4/exon.v4.tsv",
@@ -74,7 +75,7 @@ rule all:
 rule tissue_info:
     """Process tissue info table"""
     input:
-        info = "../ratgtex/tissue_info.tsv",
+        info = "../ratgtex/v4/tissue_info.tsv",
         expr = expand("../ratgtex/v4/{tissue}/phenos/output/expression.bed.gz", tissue=tissues_merged),
         eqtl = "data/v4/eqtl/top_assoc.v4_rn8.tsv",
     output:
@@ -82,29 +83,51 @@ rule tissue_info:
     params:
         tissues = tissues_merged
     shell:
-        "Rscript scripts/tissue_info.R ../ratgtex data/v4 {params.tissues}"
+        "Rscript scripts/tissue_info.R ../ratgtex/v4 data/v4 {params.tissues}"
 
 rule gene_info:
     """Process gene info table"""
     input:
-        gtf = "../ratgtex/ref/GCF_036323735.1_GRCr8_genomic.chr.gtf",
+        gtf = "../ratgtex/v4/ref/GCF_036323735.1_GRCr8_genomic.chr.gtf",
         twas_models = "../rat-twas-hub/data/all_models.tsv",
         signif = expand("../ratgtex/v4/{tissue}/{tissue}.expression.cis_qtl_signif.txt.gz", tissue=tissues_merged),
-        expr = expand("../ratgtex/v4/{tissue}/phenos/output/expression.bed.gz", tissue=tissues_merged),
-        eqtl = "data/v4/eqtl/eqtls_indep.v4_rn8.tsv",
-        expr_assoc = "data/v4/eqtl/top_assoc.v4_rn8.tsv",
     output:
         gene = "data/v4/gene.v4.tsv",
         autocomplete = "data/v4/autocomplete.v4.json",
     params:
         tissues = tissues_merged
+    resources:
+        mem_mb = 16000,
     shell:
-        "Rscript scripts/gene.R ../ratgtex data/v4 {input.twas_models} {params.tissues}"
+        "Rscript scripts/gene.R ../ratgtex/v4 data/v4 {input.twas_models} {params.tissues}"
+
+def phenotype_source(tissue, modality):
+    suffix = "bed.gz" if modality in ("expression", "stability") else "phenotype_groups.txt"
+    return f"../ratgtex/v4/{tissue}/phenos/output/{modality}.{suffix}"
+
+
+rule gene_status:
+    """Summarize phenotype availability and cis-QTL results for the gene page."""
+    input:
+        genes = "data/v4/gene.v4.tsv",
+        phenos = [phenotype_source(t, m) for t in tissues_merged for m in modalities_cross],
+        tested = expand("../ratgtex/v4/{tissue}/pheast/output/qtl/{modality}.cis_qtl.txt.gz",
+                        tissue=tissues_merged, modality=modalities_cross),
+        indep = expand("../ratgtex/v4/{tissue}/pheast/output/qtl/{modality}.cis_independent_qtl.txt.gz",
+                       tissue=tissues_merged, modality=modalities_cross),
+    output:
+        "data/v4/gene_status.v4.tsv"
+    params:
+        tissues = tissues_merged,
+        modalities = modalities_cross,
+    script:
+        "scripts/gene_status.py"
+
 
 rule exon_table:
     """Prepare exon annotations for server API"""
     input:
-        gtf = "../ratgtex/ref/GCF_036323735.1_GRCr8_genomic.chr.genes.gtf"
+        gtf = "../ratgtex/v4/ref/GCF_036323735.1_GRCr8_genomic.chr.genes.gtf"
     output:
         exon = "data/v4/exon.v4.tsv"
     shell:
@@ -113,9 +136,9 @@ rule exon_table:
 rule sample_table:
     """Generate sample and rat tables for web interface"""
     input:
-        geno_log = "../ratgtex/geno/genotyping_log.csv",
+        geno_log = "../ratgtex/v4/geno/genotyping_log.csv",
         geo = expand(
-            "../ratgtex/samples/{accession}_series_matrix.txt.gz",
+            "../ratgtex/v4/samples/{accession}_series_matrix.txt.gz",
             accession=["GSE196572", "GSE319591", "GSE201236", "GSE173137", "GSE173138", "GSE200453", "GSE173136", "GSE325482", "GSE173140", "GSE173139", "GSE325425", "GSE325426", "GSE325609"]
         ),
         rat_ids = expand("../ratgtex/v4/{tissue}/rat_ids.txt", tissue=tissues_separate),
@@ -127,7 +150,7 @@ rule sample_table:
     params:
         tissues = tissues_separate
     shell:
-        "Rscript scripts/sample_table.R ../ratgtex data/v4 {params.tissues}"
+        "Rscript scripts/sample_table.R ../ratgtex/v4 data/v4 {params.tissues}"
 
 rule copy_meta_files:
     """Copy fastq_map and rat_ids files"""
@@ -152,7 +175,7 @@ rule copy_covar_files:
 rule copy_geno_files:
     """Copy genotype files"""
     input:
-        "../ratgtex/geno/{geno_dataset}.{ext}"
+        "../ratgtex/v4/geno/{geno_dataset}.{ext}"
     output:
         "data/v4/geno/{geno_dataset}.rn8.{ext}"
     wildcard_constraints:
@@ -230,8 +253,8 @@ rule copy_mash_tissue_gene_leads:
 rule eqtl_combined_files:
     """Process and aggregate eQTL results from tensorQTL"""
     input:
-        alleles = "../ratgtex/geno/alleles.tsv.gz",
-        gtf = "../ratgtex/ref/GCF_036323735.1_GRCr8_genomic.chr.gtf",
+        alleles = "../ratgtex/v4/geno/alleles.tsv.gz",
+        gtf = "../ratgtex/v4/ref/GCF_036323735.1_GRCr8_genomic.chr.gtf",
         afc = expand("../ratgtex/v4/{tissue}/{tissue}.aFC.tsv", tissue=tissues_merged),
         cis_indep = expand("../ratgtex/v4/{tissue}/pheast/output/qtl/expression.cis_independent_qtl.txt.gz", tissue=tissues_merged),
         cis_qtl = expand("../ratgtex/v4/{tissue}/pheast/output/qtl/expression.cis_qtl.txt.gz", tissue=tissues_merged),
@@ -243,12 +266,12 @@ rule eqtl_combined_files:
     resources:
         mem_mb = 32000,
     shell:
-        "Rscript scripts/eqtl_combined_files.R ../ratgtex data/v4 {params.tissues}"
+        "Rscript scripts/eqtl_combined_files.R ../ratgtex/v4 data/v4 {params.tissues}"
 
 rule xqtl_combined_files:
     """Process and aggregate xQTL results from tensorQTL"""
     input:
-        alleles = "../ratgtex/geno/alleles.tsv.gz",
+        alleles = "../ratgtex/v4/geno/alleles.tsv.gz",
         genes = "data/v4/gene.v4.tsv",
         cis_indep = expand("../ratgtex/v4/{tissue}/pheast/output/qtl/{{modality}}.cis_independent_qtl.txt.gz", tissue=tissues_merged),
         cis_qtl = expand("../ratgtex/v4/{tissue}/pheast/output/qtl/{{modality}}.cis_qtl.txt.gz", tissue=tissues_merged),
@@ -260,7 +283,7 @@ rule xqtl_combined_files:
     resources:
         mem_mb = 32000,
     shell:
-        "Rscript scripts/xqtl_combined_files.R ../ratgtex data/v4 {wildcards.modality} {params.tissues}"
+        "Rscript scripts/xqtl_combined_files.R ../ratgtex/v4 data/v4 {wildcards.modality} {params.tissues}"
 
 rule xqtl_signif_files:
     """Process all significant cis-xQTL pair file for one tissue"""

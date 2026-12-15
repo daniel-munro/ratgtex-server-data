@@ -44,7 +44,7 @@ outdir <- args[2]
 tissues <- args[3:length(args)]
 
 input_geo_template <- "{indir}/samples/{accession[tissue]}_series_matrix.txt.gz"
-input_rat_ids_template <- "{indir}/v4/{tissue}/rat_ids.txt"
+input_rat_ids_template <- "{indir}/{tissue}/rat_ids.txt"
 input_geno_log <- str_glue("{indir}/geno/genotyping_log.csv")
 
 output_samples_tsv <- str_glue("{outdir}/ref/RatGTEx_samples.v4.tsv")
