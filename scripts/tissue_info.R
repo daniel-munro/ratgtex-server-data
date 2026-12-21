@@ -2,52 +2,27 @@
 
 suppressPackageStartupMessages(library(tidyverse))
 
-args <- commandArgs(trailingOnly = TRUE)
-indir <- args[1]
-outdir <- args[2]
-tissues <- args[3:length(args)]
+tissues <- snakemake@params$tissues
+version <- snakemake@params$version
 
-version <- "v4"
-
-input_tissue <- str_glue("{indir}/tissue_info.tsv")
-input_expr_template <- "{indir}/{tissue}/phenos/output/expression.bed.gz"
-input_assoc <- str_glue("{outdir}/eqtl/top_assoc.{version}_rn8.tsv")
-
-output <- str_glue("{outdir}/tissue_info.{version}.tsv")
-
-samples <- tibble(tissue = tissues) |>
+expr <- tibble(tissue = tissues, path = snakemake@input$expr) |>
   reframe(
-    {
-      df <- read_tsv(
-        str_glue(input_expr_template),
-        col_types = cols(.default = "c"),
-        n_max = 0
-      )
-      tibble(rnaSeqSampleCount = ncol(df) - 4)
-    },
+    rnaSeqSampleCount = length(str_split_1(read_lines(path, n_max = 1), "\t")) - 4L,
+    expressedGeneCount = nrow(read_tsv(
+      path, col_types = cols(phenotype_id = "c", .default = "-")
+    )),
     .by = tissue
   )
 
-expr <- tibble(tissue = tissues) |>
-  reframe(
-    read_tsv(
-      str_glue(input_expr_template),
-      col_types = cols(phenotype_id = "c", .default = "-")
-    ) |>
-      count(name = "expressedGeneCount"),
-    .by = tissue
-  )
-
-egenes <- read_tsv(input_assoc, col_types = "ccicciccdiddddddd") |>
+egenes <- read_tsv(snakemake@input$eqtl, col_types = cols(tissue = "c", qval = "d", .default = "-")) |>
   filter(qval < 0.05) |>
   count(tissue, name = "eGeneCount")
 
-d <- read_tsv(input_tissue, col_types = "cccccc")
+d <- read_tsv(snakemake@input$info, col_types = "cccccc")
 stopifnot(all(tissues %in% d$tissue))
 d <- d |>
   filter(tissue %in% tissues) |>
   mutate(tissueSiteDetailAbbr = tissue, .after = tissue) |>
-  left_join(samples, by = "tissue", relationship = "one-to-one") |>
   left_join(expr, by = "tissue", relationship = "one-to-one") |>
   mutate(
     rnaSeqAndGenotypeSampleCount = rnaSeqSampleCount,
@@ -60,4 +35,4 @@ d <- d |>
   ) |>
   rename(tissueSiteDetailId = tissue)
 
-write_tsv(d, output)
+write_tsv(d, snakemake@output[[1]])

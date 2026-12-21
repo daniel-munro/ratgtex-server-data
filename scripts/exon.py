@@ -1,13 +1,6 @@
-import argparse
 from gtfparse import read_gtf
-from pathlib import Path
 
-parser = argparse.ArgumentParser(description='Prepare exon annotations for server API')
-parser.add_argument('input', type=Path, help='GTF gene annotation file')
-parser.add_argument('output', type=Path, help='Output file name (TSV)')
-args = parser.parse_args()
-
-d = read_gtf(args.input)
+d = read_gtf(snakemake.input.gtf)
 # Newer versions return a polars DF by default, but not all versions allow
 # return type to be specified, so this handles older and newer versions:
 if type(d).__module__ == 'polars.dataframe.frame':
@@ -41,4 +34,4 @@ d = d[
         'transcriptId',
     ]
 ]
-d.to_csv(args.output, sep='\t', index=False)
+d.to_csv(snakemake.output.exon, sep='\t', index=False)

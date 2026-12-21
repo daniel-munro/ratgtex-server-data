@@ -14,7 +14,7 @@ def qtl_genes(path, key):
         return {row[index] for row in rows}
 
 
-def gene_status(phenos, tested_path, indep_path):
+def gene_status(modality, phenos, tested_path, indep_path):
     if phenos.endswith(".bed.gz"):
         # Expression and stability have one phenotype per gene.
         key = "phenotype_id"
@@ -31,6 +31,14 @@ def gene_status(phenos, tested_path, indep_path):
     if not significant <= tested or not tested <= available:
         raise ValueError(f"Inconsistent phenotype and QTL gene sets for {phenos}")
 
+    if key == "phenotype_id":
+        prefix = modality + "~"
+        if not all(pid.startswith(prefix) for pid in available):
+            raise ValueError(f"Unexpected phenotype IDs in {phenos}")
+        available = {pid.removeprefix(prefix) for pid in available}
+        tested = {pid.removeprefix(prefix) for pid in tested}
+        significant = {pid.removeprefix(prefix) for pid in significant}
+
     status = dict.fromkeys(available, "available")
     status.update(dict.fromkeys(tested, "tested"))
     status.update(dict.fromkeys(significant, "significant"))
@@ -46,7 +54,7 @@ def main(snakemake):
     for (tissue, modality), phenos, tested, indep in zip(
         product(tissues, modalities), inputs.phenos, inputs.tested, inputs.indep, strict=True
     ):
-        status = gene_status(phenos, tested, indep)
+        status = gene_status(modality, phenos, tested, indep)
         frames[tissue][modality] = genes.geneId.map(status).fillna("unavailable")
 
     pd.concat(frames.values()).sort_values("geneId", kind="stable").to_csv(

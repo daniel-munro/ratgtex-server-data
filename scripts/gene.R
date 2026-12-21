@@ -2,28 +2,16 @@
 
 suppressPackageStartupMessages(library(tidyverse))
 
-args <- commandArgs(trailingOnly = TRUE)
-indir <- args[1]
-outdir <- args[2]
-input_twas_models <- args[3]
-tissues <- args[4:length(args)]
-
-input_anno <- str_glue("{indir}/ref/GCF_036323735.1_GRCr8_genomic.chr.gtf")
-input_signif_template <- "{indir}/{tissue}/{tissue}.expression.cis_qtl_signif.txt.gz"
-
-output_gene <- str_glue("{outdir}/gene.v4.tsv")
-output_autocomplete <- str_glue("{outdir}/autocomplete.v4.json")
-
 twas_genes <- read_tsv(
-  input_twas_models,
+  snakemake@input$twas_models,
   col_types = cols(ID = "c", .default = "-")
 ) |>
-  transmute(gene_id = str_replace(ID, "__.+$", "")) |>
+  transmute(gene_id = str_remove(ID, "^[^~]+~") |> str_remove("__.+$")) |>
   distinct() |>
   pull()
 
 genes <- read_tsv(
-  input_anno,
+  snakemake@input$gtf,
   col_types = "c-cii-c-c",
   col_names = c("chromosome", "type", "start", "end", "strand", "etc"),
   comment = "#"
@@ -41,15 +29,14 @@ genes <- read_tsv(
   select(geneId, chromosome, start, end, strand, tss, description)
 
 # Identify genes with significant cis-eQTL pairs in the download archive.
-signif <- tibble(tissue = tissues) |>
-  reframe(
-    read_tsv(str_glue(input_signif_template),
-      col_types = "c---------"
-    ),
-    .by = tissue
-  ) |>
-  distinct(phenotype_id) |>
-  pull()
+signif <- snakemake@input$signif |>
+  map(function(path) {
+    read_tsv(path, col_types = cols(phenotype_id = "c", .default = "-")) |>
+      distinct(phenotype_id) |>
+      pull(phenotype_id)
+  }) |>
+  unlist() |>
+  str_remove("^expression~")
 
 df <- genes |>
   mutate(
@@ -57,11 +44,11 @@ df <- genes |>
     hasTwas = if_else(geneId %in% twas_genes, "True", "False")
   )
 
-write_tsv(df, output_gene)
+write_tsv(df, snakemake@output$gene)
 
 # Save list of all gene IDs for search autocomplete:
 df |>
   pull(geneId) |>
   sort() |>
   jsonlite::toJSON() |>
-  write_file(output_autocomplete)
+  write_file(snakemake@output$autocomplete)

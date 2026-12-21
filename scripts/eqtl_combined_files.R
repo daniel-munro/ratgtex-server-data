@@ -5,6 +5,7 @@ suppressPackageStartupMessages(library(tidyverse))
 load_tensorqtl <- function(tensorqtl_out) {
   read_tsv(tensorqtl_out, col_types = "ci----c----dddd-ddd") |>
     rename(gene_id = phenotype_id) |>
+    mutate(gene_id = str_remove(gene_id, "^expression~")) |>
     separate(variant_id, c("chrom", "pos"),
       sep = ":", convert = TRUE,
       remove = FALSE
@@ -14,6 +15,7 @@ load_tensorqtl <- function(tensorqtl_out) {
 load_tensorqtl_ind <- function(tensorqtl_out) {
   read_tsv(tensorqtl_out, col_types = "ci----c----dddd-cd") |>
     rename(gene_id = phenotype_id) |>
+    mutate(gene_id = str_remove(gene_id, "^expression~")) |>
     separate(variant_id, c("chrom", "pos"),
       sep = ":", convert = TRUE,
       remove = FALSE
@@ -26,50 +28,31 @@ load_afc <- function(afc_out) {
       gene_id = pid,
       variant_id = sid
     ) |>
-    mutate(log2_aFC = signif(log2_aFC, 6))
+    mutate(gene_id = str_remove(gene_id, "^expression~"), log2_aFC = signif(log2_aFC, 6))
 }
 
-args <- commandArgs(trailingOnly = TRUE)
-indir <- args[1]
-outdir <- args[2]
-tissues <- args[3:length(args)]
+tissues <- snakemake@params$tissues
 
-input_anno <- str_glue("{indir}/ref/GCF_036323735.1_GRCr8_genomic.chr.gtf")
-input_alleles <- str_glue("{indir}/geno/alleles.tsv.gz")
-input_afc_template <- "{indir}/{tissue}/{tissue}.aFC.tsv"
-input_eqtl_assoc_template <- "{indir}/{tissue}/pheast/output/qtl/expression.cis_qtl.txt.gz"
-input_eqtl_indep_template <- "{indir}/{tissue}/pheast/output/qtl/expression.cis_independent_qtl.txt.gz"
-
-output_assoc <- str_glue("{outdir}/eqtl/top_assoc.v4_rn8.tsv")
-output_indep <- str_glue("{outdir}/eqtl/eqtls_indep.v4_rn8.tsv")
-
-genes <- read_tsv(input_anno,
-  col_types = "--cii-c-c",
-  col_names = c("type", "start", "end", "strand", "etc"),
-  comment = "#"
+genes <- read_tsv(
+  snakemake@input$genes,
+  col_types = cols(geneId = "c", strand = "c", tss = "i", .default = "-")
 ) |>
-  filter(type == "gene") |>
-  mutate(
-    gene_id = str_match(etc, 'gene_id "([^"]+)"')[, 2],
-    tss = if_else(strand == "+", start, end)
-  ) |>
-  select(gene_id, strand, tss)
-stopifnot(sum(duplicated(genes$gene_id)) == 0)
+  rename(gene_id = geneId)
 
-alleles <- read_tsv(input_alleles,
+alleles <- read_tsv(snakemake@input$alleles,
   col_types = "ccc",
   col_names = c("variant_id", "ref", "alt")
 )
 
-afc <- tibble(tissue = tissues) |>
+afc <- tibble(tissue = tissues, path = snakemake@input$afc) |>
   reframe(
-    load_afc(str_glue(input_afc_template)),
+    load_afc(path),
     .by = tissue
   )
 
-top_assoc <- tibble(tissue = tissues) |>
+top_assoc <- tibble(tissue = tissues, path = snakemake@input$cis_qtl) |>
   reframe(
-    load_tensorqtl(str_glue(input_eqtl_assoc_template)),
+    load_tensorqtl(path),
     .by = tissue
   ) |>
   left_join(afc, by = c("tissue", "gene_id", "variant_id"), relationship = "one-to-one") |>
@@ -80,11 +63,11 @@ top_assoc <- tibble(tissue = tissues) |>
   relocate(tss_distance, .after = af) |>
   relocate(ref, alt, .after = pos)
 
-write_tsv(top_assoc, output_assoc)
+write_tsv(top_assoc, snakemake@output$top_assoc)
 
-eqtls_ind <- tibble(tissue = tissues) |>
+eqtls_ind <- tibble(tissue = tissues, path = snakemake@input$cis_indep) |>
   reframe(
-    load_tensorqtl_ind(str_glue(input_eqtl_indep_template)),
+    load_tensorqtl_ind(path),
     .by = tissue
   ) |>
   left_join(afc, by = c("tissue", "gene_id", "variant_id"), relationship = "one-to-one") |>
@@ -95,4 +78,4 @@ eqtls_ind <- tibble(tissue = tissues) |>
   relocate(tss_distance, .after = af) |>
   relocate(ref, alt, .after = pos)
 
-write_tsv(eqtls_ind, output_indep)
+write_tsv(eqtls_ind, snakemake@output$eqtls_indep)
