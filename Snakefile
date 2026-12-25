@@ -27,38 +27,24 @@ signif = extras + ".{modality}.cis_qtl_signif.txt.gz"
 alleles = release / f"geno/{panel}.alleles.tsv.gz"
 
 out = f"data/{version}"
-build = f"{version}_rn8"
-genes = f"{out}/gene.{version}.tsv"
-top_eqtl = f"{out}/eqtl/top_assoc.{build}.tsv"
-tpm = out + "/expr/expr.tpm.{tissue}." + build + ".bed.gz"
-mash = f"{out}/mash/mash_tissue_gene_leads.expression.{build}.tsv.gz"
+public = f"{out}/downloads"
+build = f"{version}_{config['assembly']['build']}"
+genes = f"{public}/metadata/genes.{build}.tsv.gz"
+top_eqtl = f"{public}/qtl/cis_top.expression.{build}.tsv.gz"
+mash = f"{public}/mash/tissue_gene_leads.expression.{build}.tsv.gz"
 
+wildcard_constraints:
+    tissue="|".join(tissues),
+    modality="|".join(analyses)
 
 include: "steps/metadata.smk"
 include: "steps/genotypes.smk"
 include: "steps/phenotypes.smk"
 include: "steps/qtl.smk"
+include: "steps/release.smk"
 
 
 rule all:
     default_target: True
     input:
-        rules.tissue_info.output,
-        rules.gene_info.output,
-        rules.gene_status.output,
-        rules.exon_table.output,
-        rules.sample_table.output,
-        expand(rules.copy_meta_files.output, tissue=tissues, ftype=["fastq_map", "rat_ids"]),
-        rules.copy_geno_files.output,
-        expand(rules.copy_covar_files.output, tissue=tissues, modality=analyses),
-        expand(rules.copy_expr_log2.output, tissue=tissues),
-        expand(tpm, tissue=tissues),
-        rules.median_gene_expression.output,
-        expand(rules.copy_phenos_norm.output, tissue=tissues, modality=modalities),
-        expand(rules.copy_phenos_unnorm.output, tissue=tissues, modality=modalities),
-        rules.eqtl_combined_files.output,
-        rules.all_gene_esnps.output,
-        expand(rules.xqtl_combined_files.output, modality=analyses),
-        expand(rules.xqtl_signif_files.output, tissue=tissues, modality=modalities),
-        expand(rules.xqtl_trans_files.output, tissue=tissues, modality="expression"),
-        [mash] if config["mash_leads"] else [],
+        rules.manifest.output

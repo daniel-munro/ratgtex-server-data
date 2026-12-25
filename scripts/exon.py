@@ -9,29 +9,8 @@ if type(d).__module__ == 'polars.dataframe.frame':
 d = d.loc[d['feature'] == 'exon', :]
 # Seems to be a formatting problem with this GTF file:
 d['exon_number'] = d['exon_number'].str.replace('"', '').str.replace("'", '').astype(int)
-d = d.rename(
-    columns={
-        'seqname': 'chromosome',
-        'exon_id': 'exonId',
-        'exon_number': 'exonNumber',
-        'feature': 'featureType',
-        'gene_id': 'geneId',
-        'transcript_id': 'transcriptId',
-    }
-)
-# Fill empty transcriptId with geneId
-d.loc[d['transcriptId'] == '', 'transcriptId'] = d.loc[d['transcriptId'] == '', 'geneId']
-d = d[
-    [
-        'chromosome',
-        'end',
-        'exonId',
-        'exonNumber',
-        'featureType',
-        'geneId',
-        'start',
-        'strand',
-        'transcriptId',
-    ]
-]
-d.to_csv(snakemake.output.exon, sep='\t', index=False)
+d = d.rename(columns={"seqname": "chromosome", "feature": "feature_type"})
+d.loc[d["transcript_id"] == "", "transcript_id"] = d.loc[d["transcript_id"] == "", "gene_id"]
+d = d[["chromosome", "start", "end", "strand", "gene_id", "transcript_id",
+       "exon_id", "exon_number", "feature_type"]]
+d.to_csv(snakemake.output.exon, sep="\t", index=False)

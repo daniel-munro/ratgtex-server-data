@@ -1,126 +1,158 @@
 # ratgtex-server-data
 
-This Snakemake workflow prepares [RatGTEx pipeline](https://github.com/daniel-munro/ratgtex-pipeline)
-results for [ratgtex.org](https://ratgtex.org), including downloads and tables
-for the [API](https://github.com/daniel-munro/ratgtex/tree/main/api).
+This Snakemake workflow prepares the [RatGTEx pipeline](https://github.com/daniel-munro/ratgtex-pipeline)
+results for [ratgtex.org](https://ratgtex.org). It produces public downloads,
+inputs for the [API](https://github.com/daniel-munro/ratgtex/tree/main/api),
+an autocomplete list and a release manifest.
 
-## Build the v5 release
+## Building a release
 
+Run from this checkout after the upstream workflow has completed QTL extras.
 Install Snakemake, PyYAML, pandas, gtfparse, R with tidyverse and jsonlite,
-and the command-line tools bgzip, gzip, zcat and GNU sed. Run from this checkout
-after the upstream workflow has completed QTL extras.
+bgzip and GNU sort. The manifest records Git revisions for both checkouts.
 
 Review `config.yaml` before building.
 
-- `ratgtex` points to the pipeline checkout, by default `../ratgtex`.
-- `twas_models` points to the Rat TWAS Hub inventory. The gene table uses this
-  to indicate whether the Hub has a model for the gene, regardless of release.
-- `geo` maps source datasets to GEO series. For a new series, download its
-  series matrix to `samples/geo/{accession}_series_matrix.txt.gz` in the pipeline
-  checkout and check how the series encodes rat IDs in `scripts/sample_table.R`.
-- `mash_leads` is disabled by default. Set it to the path of the v5 expression
-  `tissue_gene_leads.tsv.gz` when available. The workflow copies it unchanged.
+- `ratgtex` points to the pipeline checkout. Its `config/config.yaml` supplies
+  the release, annotation, genotype panel, tissue composition and modalities.
+  `config/datasets.txt` lists source datasets and `config/tissues.txt` lists
+  portal tissues. For example, NAcc1 through NAcc4 are combined into NAcc.
+- `assembly` and `mapping` describe the upstream run for consumers of the
+  manifest. Verify these against the pipeline when changing releases. The
+  cis FDR also defines the threshold used for tissue eGene counts.
+- `twas_models` points to the Rat TWAS Hub inventory. A gene's `has_twas`
+  flag indicates a Hub model regardless of release.
+- `geo` maps source datasets to GEO series. For a new series, download
+  `samples/geo/{accession}_series_matrix.txt.gz` in the pipeline checkout
+  and check its rat ID conventions in `scripts/sample_table.R`.
+- `mash_leads` enables an optional expression mash download. Set it to the
+  matching release's `tissue_gene_leads.tsv.gz` when available.
 
-Preview the full build, then run it with the Slurm profile.
+Preview and build with the Slurm profile.
 
 ```sh
 snakemake -n --profile slurm
 snakemake --profile slurm
 ```
 
-To build a subset, specify output paths. For example, the following previews
-the normalized intron retention download for NAcc.
+Use the `downloads`, `site` or `api` targets to build one part of the release.
+Individual outputs are also valid targets.
 
 ```sh
-snakemake -n --profile slurm data/v5/phenos/phenos.NAcc.intron_retention.norm.v5_rn8.bed.gz
+snakemake -n --profile slurm downloads
+snakemake -n --profile slurm data/v5/downloads/qtl/trans.RNA_editing.NAcc.v5_rn8.tsv.gz
 ```
 
-## Workflow and inputs
+The default target builds `data/v5/manifest.json` after all products are ready.
+The manifest includes release metadata, source datasets, tissue counts,
+modalities, analyses, build-time Git revisions and a file inventory. Each
+entry identifies its kind, applicable tissue and modality, relative path,
+size in bytes and SHA-256. For covariates and combined cis tables the file's
+modality denotes the analysis, including `cross_modality`.
 
-The Snakefile reads the release version, reference annotation, genotype panel,
-modalities and grouping settings from the pipeline's `config/config.yaml`.
-It reads source datasets from `config/datasets.txt` and portal tissues from
-`config/tissues.txt`. For example, NAcc1 through NAcc4 appear separately in
-the sample table and together as NAcc in the QTL results.
+Use the manifest as the transfer list. Only publish files under `downloads/`
+as bulk downloads. Earlier builds can leave unrelated files in `data/v5/`,
+including FASTQ maps containing local paths. Do not publish the whole working
+directory. Verify which tissues are cleared for publication before deploying
+the release, including the shared panel and combined tables.
 
-Rules pass inputs, outputs and parameters directly to the scripts through
-Snakemake. Paths in the following table are relative to the pipeline checkout.
+## Downloads
 
-| Rules | Inputs and purpose |
+Paths below are relative to `data/v5/downloads/`. The assembly is GRCr8
+(rn8). The workflow uses the upstream modality names and case.
+
+### Metadata and samples
+
+| File | Contents |
 | --- | --- |
-| `steps/metadata.smk` | Uses `config/tissue_info.tsv`, the configured RefSeq GTF, collapsed GTF in `v5/ref/`, genotype metadata, GEO matrices and `v5/samples/` to build portal tables and sample downloads. |
-| `steps/genotypes.smk` | Copies the shared panel VCF and index from `v5/geno/`. |
-| `steps/phenotypes.smk` | Packages normalized and unnormalized BEDs from `v5/pantry/phenotyping/{tissue}/output/`, Pheast covariates and log2 expression from `v5/qtl_extra/{tissue}/`. Calculates median TPM and top expressed genes. |
-| `steps/qtl.smk` | Combines Pheast cis results from `v5/pantry/pheast/{tissue}/output/qtl/` with alleles, gene annotations and expression aFC. Processes significant cis pairs and trans pairs from `v5/qtl_extra/{tissue}/`. |
+| `metadata/genes.v5_rn8.tsv.gz` | RefSeq gene annotations, strand, TSS, description, `has_eqtl` and `has_twas` |
+| `metadata/exons.v5_rn8.tsv.gz` | Gene-level collapsed exon annotations |
+| `metadata/tissues.v5.tsv` | Display names, colors, genotype panel, sample and gene counts |
+| `metadata/rats.v5.tsv` | Sex, coat color and source datasets for each rat |
+| `metadata/samples.v5.tsv` | Source dataset and rat ID with available GEO, BioSample and SRA accessions |
+| `samples/rat_ids.{tissue}.v5.txt` | Rat IDs for the tissue mapping cohort |
+| `genotypes/{panel}.rn8.vcf.gz` and `.tbi` | Shared genotype panel and tabix index |
+| `covariates/{analysis}.{tissue}.v5.tsv` | Pheast mapping covariates for each single modality and the joint analysis |
 
-The rat table combines nonmissing sex and coat color across genotype metadata
-records for each rat. Conflicting values after coat color normalization fail the build.
+The rat table combines nonmissing values across genotype metadata records.
+Conflicting values after coat color normalization fail the build. FASTQ maps
+stay in the upstream pipeline. The website can render sample tables from the
+two metadata TSVs.
 
-Phenotype-level outputs retain Pantry IDs such as `expression~Pcmt1` and
-`intron_retention~Pcmt1__chr1_3933735-3938008_minus_t`. Gene-level columns
-and archive filenames use `Pcmt1`. Joint QTL tables also have a separate
-`modality` column. The default build includes covariates and combined cis tables
-for all seven modalities and the joint analysis, individual phenotype downloads
-and significant cis pairs for the seven modalities, and expression trans pairs.
+### Phenotypes
 
-## Outputs under `data/v5/`
+For each tissue and modality, `phenotypes/{modality}.{tissue}.` has three suffixes.
 
-- `geno/{panel}.rn8.vcf.gz{,.tbi}`
-- `autocomplete.v5.json`
-- `exon.v5.tsv`
-- `gene.v5.tsv`
-- `gene_status.v5.tsv`
-- `expr/medianGeneExpression.v5.tsv.gz`
-- `tissue_info.v5.tsv`
-- `expr/topExpressedGene.v5.tsv`
-- `covar/covar.{tissue}.{modality}.v5.tsv`
-- `eqtl/all_gene_esnps.v5.zip`
-- `eqtl/eqtls_indep.v5_rn8.tsv`
-- `eqtl/top_assoc.v5_rn8.tsv`
-- `mash/mash_tissue_gene_leads.expression.v5_rn8.tsv.gz` (optional)
-- `expr/expr.{log2,tpm}.{tissue}.v5_rn8.bed.gz`
-- `fastq_map/fastq_map.{tissue}.v5.txt`
-- `phenos/phenos.{tissue}.{modality}.norm.v5_rn8.bed.gz`
-- `phenos/phenos.{tissue}.{modality}.unnorm.v5_rn8.bed.gz`
-- `rat_ids/rat_ids.{tissue}.v5.txt`
-- `ref/RatGTEx_rats.v5.tsv`
-- `ref/RatGTEx_samples.v5.tsv`
-- `ref/rats.v5.html` for the About Samples page
-- `ref/samples.v5.html` for the About Samples page
-- `xqtl/cis_qtl_signif.{tissue}.{modality}.v5_rn8.txt.gz`
-- `xqtl/top_assoc.{modality}.v5_rn8.tsv`
-- `xqtl/trans_qtl_pairs.{tissue}.expression.v5_rn8.txt.gz`
-- `xqtl/xqtls_indep.{modality}.v5_rn8.tsv`
-
-### Gene page status grid
-
-Build the grid and its gene metadata dependency with `snakemake --profile slurm data/v5/gene_status.v5.tsv`.
-`gene.v5.tsv` contains one row per gene with annotation, `hasEqtl` (significant
-expression pairs in the download archive), and `hasTwas` (a TWAS Hub model).
-All tissue-specific statuses are in `gene_status.v5.tsv`.
-For the expanded `/gene` response, look up all rows of `gene_status.v5.tsv` by
-`geneId`. Each gene has one row per portal tissue, including tissues where
-all phenotypes are unavailable.
-
-The columns are `geneId`, `tissue`, `alt_polyA`, `alt_TSS`, `expression`,
-`intron_retention`, `isoforms`, `splicing`, `stability`, and `cross_modality`. The last column
-reports the separate joint analysis. Each cell gives the furthest stage reached
-by the gene in that analysis.
-
-| Value | Meaning |
+| Suffix | Contents |
 | --- | --- |
-| `unavailable` | No phenotype for the gene in the normalized data |
-| `available` | At least one phenotype, no cis test result |
-| `tested` | Cis test result, no significant independent cis-QTL |
-| `significant` | At least one independent cis-QTL |
+| `normalized.v5_rn8.bed.gz` | Normalized matrix |
+| `unnormalized.v5_rn8.bed.gz` | Original scale, including TPM for expression |
+| `annotations.v5_rn8.tsv.gz` | One row per phenotype in the union of both matrices |
 
-Expression and stability use the gene after the modality prefix in the normalized BED phenotype ID. Grouped analyses
-use the gene in the phenotype group mapping and the QTL result's `group_id`.
-Testing and significance follow membership in the cis and independent cis
-result files, respectively.
+The annotations include `tissue`, `modality`, `gene_id`, `phenotype_id`,
+`chromosome`, `start`, `end` and binary membership indicators `normalized`
+and `unnormalized`. Coordinates are the original zero-based, half-open BED
+mapping intervals. For example, an editing phenotype's BED interval can
+represent the gene TSS while its ID encodes the editing site. Grouped
+normalized phenotypes use Pantry's group table. For raw-only phenotypes
+and ungrouped modalities the gene comes from the canonical phenotype ID.
+
+Use `phenotypes/expression.{tissue}.unnormalized.v5_rn8.bed.gz` for TPM.
+The additional `phenotypes/expression.{tissue}.log2_counts.v5_rn8.bed.gz`
+contains log2(read count + 1) used for aFC. The gene-by-tissue median TPM
+matrix is `expression/median_tpm.v5.tsv.gz`.
+
+### QTL results
+
+| File under `qtl/` | Scope |
+| --- | --- |
+| `cis_top.{analysis}.v5_rn8.tsv.gz` | Top cis association per gene and tissue including nonsignificant results |
+| `cis_independent.{analysis}.v5_rn8.tsv.gz` | Conditionally independent cis associations with rank |
+| `cis_significant.{modality}.{tissue}.v5_rn8.tsv.gz` | Significant nominal cis pairs from QTL extras |
+| `trans.{modality}.{tissue}.v5_rn8.tsv.gz` | Trans pairs reported by QTL extras |
+
+Both pair downloads cover all eight individual modalities. The combined
+tables also cover `cross_modality`. The row's `modality` is always the
+phenotype's modality, including the winning modality in the joint analysis.
+Expression-only summaries include `log2_afc` where available. The nominal
+threshold in each top table belongs to that analysis.
+
+All tables carry the canonical `phenotype_id` and bare `gene_id`. Cis
+tables retain upstream `start_distance` and, when supplied, `end_distance`.
+The separate `tss_distance` uses variant position minus gene TSS on the
+plus strand and the reverse on the minus strand. Numeric QTL statistics
+are copied as text to preserve upstream precision. Trans columns `pval`,
+`b` and `b_se` become `pval_nominal`, `slope` and `slope_se`.
+
+Optional mash results are copied to
+`mash/tissue_gene_leads.expression.v5_rn8.tsv.gz`.
+
+## API and site inputs
+
+- `api/gene_status.tsv.gz` has one row per annotated gene and portal tissue.
+  Each analysis column records the furthest stage reached by that gene.
+  `unavailable` means no normalized phenotype, `available` means a phenotype
+  without a cis result, `tested` means a cis result and `significant` means an
+  independent cis result. The joint analysis has its own column.
+- `api/top_expressed_genes.tsv` ranks genes by median TPM for each tissue.
+- `api/significant_eqtls.zip` contains one `{gene_id}.tsv` member per gene
+  with significant expression pairs. Columns are `gene_id`, `tissue`,
+  `variant_id`, `pval_nominal` and `slope`. The archive uses a stable
+  external sort in project scratch space.
+- `site/autocomplete.json` is the sorted list of gene IDs.
+
+The portal's SQLite builders and readers still need integration with this
+layout. The `api` target currently prepares the inputs listed above.
+
+## Testing
+
+Run `python tests/test_release.py` from the checkout to exercise the complete
+workflow locally with a temporary synthetic dataset. The test checks file
+checksums, phenotype membership, grouped and joint results, distance signs
+and precision through the per-gene archive.
 
 ## Original study downloads
 
-Place files from the original publications in `data/studies/{tissue}/` and link
-them from the original study data page. These files can differ from the unified
-pipeline results and are provided only for download.
+Place files from the original publications in `data/studies/{tissue}/` and
+link them from the original study data page. These files can differ from the
+unified pipeline results and are provided only for download.

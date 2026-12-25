@@ -8,34 +8,16 @@ if config["mash_leads"]:
             "cp {input:q} {output:q}"
 
 
-rule eqtl_combined_files:
-    input:
-        alleles=alleles,
-        genes=genes,
-        afc=expand(extras + ".aFC.tsv", tissue=tissues),
-        cis_indep=expand(indep, tissue=tissues, modality="expression"),
-        cis_qtl=expand(cis, tissue=tissues, modality="expression"),
-    output:
-        top_assoc=top_eqtl,
-        eqtls_indep=f"{out}/eqtl/eqtls_indep.{build}.tsv",
-    params:
-        tissues=tissues,
-    resources:
-        mem_mb=32000,
-        tmpdir=".snakemake/tmp",
-    script:
-        "../scripts/eqtl_combined_files.R"
-
-
-rule xqtl_combined_files:
+rule cis_summary:
     input:
         alleles=alleles,
         genes=genes,
         cis_indep=expand(indep, tissue=tissues, allow_missing=True),
         cis_qtl=expand(cis, tissue=tissues, allow_missing=True),
+        afc=lambda w: expand(extras + ".aFC.tsv", tissue=tissues) if w.modality == "expression" else [],
     output:
-        top_assoc=out + "/xqtl/top_assoc.{modality}." + build + ".tsv",
-        xqtls_indep=out + "/xqtl/xqtls_indep.{modality}." + build + ".tsv",
+        top=f"{public}/qtl/cis_top.{{modality}}.{build}.tsv.gz",
+        independent=f"{public}/qtl/cis_independent.{{modality}}.{build}.tsv.gz",
     params:
         tissues=tissues,
         grouped=lambda w: grouped[w.modality],
@@ -43,43 +25,44 @@ rule xqtl_combined_files:
         mem_mb=32000,
         tmpdir=".snakemake/tmp",
     script:
-        "../scripts/xqtl_combined_files.R"
+        "../scripts/cis_summary.R"
 
 
-rule xqtl_signif_files:
+rule cis_significant:
     input:
-        signif=signif,
+        pairs=signif,
         genes=genes,
+        annotations=rules.phenotype_annotations.output[0],
     output:
-        signif=out + "/xqtl/cis_qtl_signif.{tissue}.{modality}." + build + ".txt.gz",
-    resources:
-        mem_mb=64000,
-        tmpdir=".snakemake/tmp",
-    script:
-        "../scripts/cis_qtl_signif.R"
-
-
-rule xqtl_trans_files:
-    input:
-        extras + ".{modality}.trans_qtl_pairs.txt.gz"
-    output:
-        out + "/xqtl/trans_qtl_pairs.{tissue}.{modality}." + build + ".txt.gz"
-    shell:
-        r"""
-        zcat {input:q} | sed '1s/\bb\b/slope/g; 1s/\bb_se\b/slope_se/g' | gzip -c > {output:q}
-        """
-
-
-rule all_gene_esnps:
-    input:
-        signif=expand(signif, tissue=tissues, modality="expression"),
-    output:
-        archive=f"{out}/eqtl/all_gene_esnps.{version}.zip"
+        f"{public}/qtl/cis_significant.{{modality}}.{{tissue}}.{build}.tsv.gz"
     params:
-        tissues=tissues,
+        cis=True,
     resources:
-        mem_mb=128000,
-        tmpdir=".snakemake/tmp",
-    retries: 2
+        runtime="12h",
     script:
-        "../scripts/all_gene_esnps.py"
+        "../scripts/qtl_pairs.py"
+
+
+rule trans:
+    input:
+        pairs=extras + ".{modality}.trans_qtl_pairs.txt.gz",
+        annotations=rules.phenotype_annotations.output[0],
+    output:
+        f"{public}/qtl/trans.{{modality}}.{{tissue}}.{build}.tsv.gz"
+    params:
+        cis=False,
+    script:
+        "../scripts/qtl_pairs.py"
+
+
+rule significant_eqtls:
+    input:
+        signif=expand(rules.cis_significant.output[0], tissue=tissues, modality="expression"),
+    output:
+        archive=f"{out}/api/significant_eqtls.zip"
+    resources:
+        mem_mb=12000,
+        runtime="12h",
+        tmpdir=".snakemake/tmp",
+    script:
+        "../scripts/significant_eqtls.py"

@@ -1,10 +1,10 @@
-localrules: copy_covar_files, copy_expr_log2, copy_expr_tpm, copy_phenos_unnorm, copy_phenos_norm
+localrules: copy_covar_files, copy_expr_log2, copy_phenos_unnorm, copy_phenos_norm
 
 rule copy_covar_files:
     input:
         pheast + "/intermediate/covar/{modality}.covar.tsv"
     output:
-        out + "/covar/covar.{tissue}.{modality}." + version + ".tsv"
+        f"{public}/covariates/{{modality}}.{{tissue}}.{version}.tsv"
     shell:
         "cp {input:q} {output:q}"
 
@@ -13,7 +13,7 @@ rule copy_expr_log2:
     input:
         extras + ".expr.log2.bed.gz"
     output:
-        out + "/expr/expr.log2.{tissue}." + build + ".bed.gz"
+        f"{public}/phenotypes/expression.{{tissue}}.log2_counts.{build}.bed.gz"
     shell:
         "cp {input:q} {output:q}"
 
@@ -22,7 +22,7 @@ rule copy_phenos_unnorm:
     input:
         phenos + "/unnorm/{modality}.bed"
     output:
-        out + "/phenos/phenos.{tissue}.{modality}.unnorm." + build + ".bed.gz"
+        f"{public}/phenotypes/{{modality}}.{{tissue}}.unnormalized.{build}.bed.gz"
     shell:
         "bgzip -c {input:q} > {output:q}"
 
@@ -31,27 +31,29 @@ rule copy_phenos_norm:
     input:
         phenos + "/{modality}.bed.gz"
     output:
-        out + "/phenos/phenos.{tissue}.{modality}.norm." + build + ".bed.gz"
+        f"{public}/phenotypes/{{modality}}.{{tissue}}.normalized.{build}.bed.gz"
     shell:
         "cp {input:q} {output:q}"
 
 
-rule copy_expr_tpm:
+rule phenotype_annotations:
     input:
-        expand(rules.copy_phenos_unnorm.output, modality="expression", allow_missing=True)
+        normalized=rules.copy_phenos_norm.output[0],
+        unnormalized=rules.copy_phenos_unnorm.output[0],
+        groups=lambda w: phenotype_source(w.tissue, w.modality) if grouped[w.modality] else [],
     output:
-        tpm
-    shell:
-        "cp {input:q} {output:q}"
+        f"{public}/phenotypes/{{modality}}.{{tissue}}.annotations.{build}.tsv.gz"
+    script:
+        "../scripts/phenotype_annotations.py"
 
 
 rule median_gene_expression:
     input:
-        expr=expand(tpm, tissue=tissues),
+        expr=expand(rules.copy_phenos_unnorm.output, tissue=tissues, modality="expression"),
         genes=genes,
     output:
-        median=f"{out}/expr/medianGeneExpression.{version}.tsv.gz",
-        top=f"{out}/expr/topExpressedGene.{version}.tsv",
+        median=f"{public}/expression/median_tpm.{version}.tsv.gz",
+        top=f"{out}/api/top_expressed_genes.tsv",
     params:
         tissues=tissues,
         version=version,

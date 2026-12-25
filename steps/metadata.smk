@@ -1,4 +1,4 @@
-localrules: exon_table, sample_table, copy_meta_files
+localrules: exon_table, sample_table, copy_rat_ids
 
 rule tissue_info:
     input:
@@ -6,10 +6,12 @@ rule tissue_info:
         expr=expand(phenos + "/expression.bed.gz", tissue=tissues),
         eqtl=top_eqtl,
     output:
-        f"{out}/tissue_info.{version}.tsv"
+        f"{public}/metadata/tissues.{version}.tsv"
     params:
         tissues=tissues,
-        version=version,
+        fdr=config["mapping"]["cis_fdr"],
+    resources:
+        tmpdir=".snakemake/tmp",
     script:
         "../scripts/tissue_info.R"
 
@@ -21,7 +23,7 @@ rule gene_info:
         signif=expand(signif, tissue=tissues, modality="expression"),
     output:
         gene=genes,
-        autocomplete=f"{out}/autocomplete.{version}.json",
+        autocomplete=f"{out}/site/autocomplete.json",
     resources:
         mem_mb=16000,
         tmpdir=".snakemake/tmp",
@@ -41,7 +43,7 @@ rule gene_status:
         tested=expand(cis, tissue=tissues, modality=analyses),
         indep=expand(indep, tissue=tissues, modality=analyses),
     output:
-        f"{out}/gene_status.{version}.tsv"
+        f"{out}/api/gene_status.tsv.gz"
     params:
         tissues=tissues,
         modalities=analyses,
@@ -53,7 +55,7 @@ rule exon_table:
     input:
         gtf=release / "ref" / f"{annotation.stem}.genes.gtf"
     output:
-        exon=f"{out}/exon.{version}.tsv"
+        exon=f"{public}/metadata/exons.{build}.tsv.gz"
     script:
         "../scripts/exon.py"
 
@@ -64,10 +66,8 @@ rule sample_table:
         geo=[root / f"samples/geo/{acc}_series_matrix.txt.gz" for acc in config["geo"].values()],
         rat_ids=expand(release / "samples/rat_ids-{dataset}.txt", dataset=datasets),
     output:
-        rats_tsv=f"{out}/ref/RatGTEx_rats.{version}.tsv",
-        samples_tsv=f"{out}/ref/RatGTEx_samples.{version}.tsv",
-        rats_html=f"{out}/ref/rats.{version}.html",
-        samples_html=f"{out}/ref/samples.{version}.html",
+        rats_tsv=f"{public}/metadata/rats.{version}.tsv",
+        samples_tsv=f"{public}/metadata/samples.{version}.tsv",
     params:
         datasets=datasets,
         geo_datasets=list(config["geo"]),
@@ -75,12 +75,10 @@ rule sample_table:
         "../scripts/sample_table.R"
 
 
-rule copy_meta_files:
+rule copy_rat_ids:
     input:
-        release / "samples/{ftype}-{tissue}.txt"
+        release / "samples/rat_ids-{tissue}.txt"
     output:
-        out + "/{ftype}/{ftype}.{tissue}." + version + ".txt"
-    wildcard_constraints:
-        ftype="fastq_map|rat_ids"
+        f"{public}/samples/rat_ids.{{tissue}}.{version}.txt"
     shell:
         "cp {input:q} {output:q}"

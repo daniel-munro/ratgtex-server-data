@@ -20,18 +20,18 @@ load_geo <- function(filename, rat_id_field = "Sample_title", rat_id_keyword = N
   lines <- read_lines(filename)
   tibble(
     rat_id = field_values(lines, rat_id_field, rat_id_keyword),
-    GEO_accession = field_values(lines, "Sample_geo_accession"),
-    BioSample_accession = field_values(lines, "Sample_relation", "BioSample"),
-    SRA_accession = field_values(lines, "Sample_relation", "SRA"),
+    geo_accession = field_values(lines, "Sample_geo_accession"),
+    biosample_accession = field_values(lines, "Sample_relation", "BioSample"),
+    sra_accession = field_values(lines, "Sample_relation", "SRA"),
   ) |>
     mutate(
-      BioSample_accession = str_replace(
-        BioSample_accession,
+      biosample_accession = str_replace(
+        biosample_accession,
         "BioSample: https://www.ncbi.nlm.nih.gov/biosample/",
         ""
       ),
-      SRA_accession = str_replace(
-        SRA_accession,
+      sra_accession = str_replace(
+        sra_accession,
         fixed("SRA: https://www.ncbi.nlm.nih.gov/sra?term="),
         ""
       ),
@@ -101,7 +101,7 @@ samples <- tibble(tissue = snakemake@params$datasets, path = snakemake@input$rat
 
 rats <- samples |>
   group_by(rat_id) |>
-  summarise(tissues = str_c(tissue, collapse = ", "))
+  summarise(source_datasets = str_c(tissue, collapse = ", "))
 
 # Sex and coat color describe the rat. Some libraries omit coat color.
 # Conflicting values must not be resolved by the order of the libraries.
@@ -128,49 +128,8 @@ meta <- read_csv(
 stopifnot(setequal(rats$rat_id, meta$rat_id))
 rats <- rats |>
   left_join(meta, by = "rat_id", relationship = "one-to-one") |>
-  select(rat_id, sex, coatcolor, tissues)
+  select(rat_id, sex, coat_color = coatcolor, source_datasets)
 
-write_tsv(samples, snakemake@output$samples_tsv)
+write_tsv(rename(samples, source_dataset = tissue), snakemake@output$samples_tsv)
 
 write_tsv(rats, snakemake@output$rats_tsv)
-
-# Generate the HTML fragments embedded on the About Samples page.
-link <- function(url, accession, label = accession, missing = "-") {
-  if_else(is.na(accession), missing, str_glue('<a href="{url}{accession}">{label}</a>'))
-}
-
-geo_url <- "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc="
-sample_rows <- samples |>
-  transmute(
-    geo = link(geo_url, GEO_accession),
-    biosample = link("https://www.ncbi.nlm.nih.gov/biosample/", BioSample_accession),
-    sra = link("https://www.ncbi.nlm.nih.gov/sra?term=", SRA_accession),
-    row = str_glue("<tr><td>{rat_id}</td><td>{tissue}</td><td>{geo}</td><td>{biosample}</td><td>{sra}</td></tr>")
-  )
-tissue_links <- samples |>
-  group_by(rat_id) |>
-  summarise(links = str_c(link(geo_url, GEO_accession, tissue, tissue), collapse = ", "))
-rat_rows <- rats |>
-  left_join(tissue_links, by = "rat_id", relationship = "one-to-one") |>
-  replace_na(list(sex = "-", coatcolor = "-")) |>
-  mutate(row = str_glue("<tr><td>{rat_id}</td><td>{sex}</td><td>{coatcolor}</td><td>{links}</td></tr>"))
-
-write_table <- function(path, id, headers, rows) {
-  write_lines(c(
-    str_glue('<table id="{id}"><thead><tr><th>'),
-    str_c(headers, collapse = "</th><th>"),
-    "</th></tr></thead><tbody>",
-    rows,
-    "</tbody></table>"
-  ), path)
-}
-
-write_table(
-  snakemake@output$samples_html, "sample-table",
-  c("Rat ID", "Tissue", "GEO Accession", "BioSample Accession", "SRA Accession"),
-  sample_rows$row
-)
-write_table(
-  snakemake@output$rats_html, "rat-table",
-  c("Rat ID", "Sex", "Coat Color", "Tissues"), rat_rows$row
-)

@@ -5,40 +5,40 @@ suppressPackageStartupMessages(library(tidyverse))
 version <- snakemake@params$version
 chroms <- read_tsv(
   snakemake@input$genes,
-  col_types = cols(geneId = "c", chromosome = "c", .default = "-")
+  col_types = cols(gene_id = "c", chromosome = "c", .default = "-")
 )
 
 # Reduce one tissue at a time without materializing a gene-by-sample long table.
-med <- tibble(tissueSiteDetailId = snakemake@params$tissues, path = snakemake@input$expr) |>
+med <- tibble(tissue = snakemake@params$tissues, path = snakemake@input$expr) |>
   reframe(
     {
       bed <- read_tsv(path, col_types = cols(
         `#chr` = "-", start = "-", end = "-", phenotype_id = "c", .default = "d"
       ))
       tibble(
-        geneId = str_remove(bed$phenotype_id, "^expression~"),
-        median = round(apply(bed[-1], 1, median), 3)
+        gene_id = str_remove(bed$phenotype_id, "^expression~"),
+        median = apply(bed[-1], 1, median)
       )
     },
-    .by = tissueSiteDetailId
+    .by = tissue
   ) |>
-  arrange(tissueSiteDetailId, geneId)
+  arrange(tissue, gene_id)
 
 med |>
-  pivot_wider(names_from = tissueSiteDetailId, values_from = median) |>
+  pivot_wider(names_from = tissue, values_from = median) |>
   write_tsv(snakemake@output$median)
 
 top <- med |>
-  filter(geneId %in% chroms$geneId) |>
-  left_join(chroms, by = "geneId", relationship = "many-to-one") |>
-  mutate(mtGene = if_else(chromosome == "chrM", "True", "False")) |>
-  arrange(tissueSiteDetailId, desc(median)) |>
+  filter(gene_id %in% chroms$gene_id) |>
+  left_join(chroms, by = "gene_id", relationship = "many-to-one") |>
+  mutate(mt_gene = if_else(chromosome == "chrM", "True", "False")) |>
+  arrange(tissue, desc(median)) |>
   filter(
-    cumsum(mtGene == "False") <= 50, # Need 50 non-MT genes for heatmap
-    .by = tissueSiteDetailId
+    cumsum(mt_gene == "False") <= 50, # Need 50 non-MT genes for heatmap
+    .by = tissue
   ) |>
   mutate(
-    datasetId = str_glue("ratgtex_{version}"),
+    dataset_id = str_glue("ratgtex_{version}"),
     unit = "TPM"
   )
 

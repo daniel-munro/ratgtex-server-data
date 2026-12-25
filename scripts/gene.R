@@ -21,12 +21,12 @@ genes <- read_tsv(
     chromosome %in% str_glue("chr{c(1:20, 'X', 'Y', 'M')}")
   ) |>
   mutate(
-    geneId = str_match(etc, 'gene_id "([^"]+)"')[, 2],
+    gene_id = str_match(etc, 'gene_id "([^"]+)"')[, 2],
     description = str_match(etc, 'description "([^"]+)"')[, 2],
     tss = if_else(strand == "+", start, end)
   ) |>
   replace_na(list(description = "")) |>
-  select(geneId, chromosome, start, end, strand, tss, description)
+  select(gene_id, chromosome, start, end, strand, tss, description)
 
 # Identify genes with significant cis-eQTL pairs in the download archive.
 signif <- snakemake@input$signif |>
@@ -40,15 +40,15 @@ signif <- snakemake@input$signif |>
 
 df <- genes |>
   mutate(
-    hasEqtl = if_else(geneId %in% signif, "True", "False"),
-    hasTwas = if_else(geneId %in% twas_genes, "True", "False")
+    has_eqtl = if_else(gene_id %in% signif, "True", "False"),
+    has_twas = if_else(gene_id %in% twas_genes, "True", "False")
   )
 
 write_tsv(df, snakemake@output$gene)
 
 # Save list of all gene IDs for search autocomplete:
 df |>
-  pull(geneId) |>
+  pull(gene_id) |>
   sort() |>
   jsonlite::toJSON() |>
   write_file(snakemake@output$autocomplete)

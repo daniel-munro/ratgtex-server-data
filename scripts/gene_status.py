@@ -49,15 +49,15 @@ def main(snakemake):
     inputs = snakemake.input
     tissues = snakemake.params.tissues
     modalities = snakemake.params.modalities
-    genes = pd.read_csv(inputs.genes, sep="\t", usecols=["geneId"], keep_default_na=False)
+    genes = pd.read_csv(inputs.genes, sep="\t", usecols=["gene_id"], keep_default_na=False)
     frames = {t: genes.assign(tissue=t) for t in tissues}
     for (tissue, modality), phenos, tested, indep in zip(
         product(tissues, modalities), inputs.phenos, inputs.tested, inputs.indep, strict=True
     ):
         status = gene_status(modality, phenos, tested, indep)
-        frames[tissue][modality] = genes.geneId.map(status).fillna("unavailable")
+        frames[tissue][modality] = genes.gene_id.map(status).fillna("unavailable")
 
-    pd.concat(frames.values()).sort_values("geneId", kind="stable").to_csv(
+    pd.concat(frames.values()).sort_values("gene_id", kind="stable").to_csv(
         snakemake.output[0], sep="\t", index=False
     )
 
