@@ -9,7 +9,9 @@ an autocomplete list and a release manifest.
 
 Run from this checkout after the upstream workflow has completed QTL extras.
 Install Snakemake, PyYAML, pandas, gtfparse, R with tidyverse and jsonlite,
-bgzip and GNU sort. The manifest records Git revisions for both checkouts.
+bgzip and GNU sort. The API jobs also use NumPy, SciPy and pysam. Keep the
+pipeline, server-data and [portal](https://github.com/daniel-munro/ratgtex)
+checkouts separate. The manifest records all three Git revisions.
 
 Review `config.yaml` before building.
 
@@ -17,6 +19,10 @@ Review `config.yaml` before building.
   the release, annotation, genotype panel, tissue composition and modalities.
   `config/datasets.txt` lists source datasets and `config/tissues.txt` lists
   portal tissues. For example, NAcc1 through NAcc4 are combined into NAcc.
+- `portal` points to the site checkout, by default `../ratgtex-portal`. Use
+  a revision containing `api/prepare_release.py` and `api/validate_associations.py`. Keep
+  this checkout fixed during the build and use the same builder version
+  when deploying. The workflow reads these modules directly from disk.
 - `assembly` and `mapping` describe the upstream run for consumers of the
   manifest. Verify these against the pipeline when changing releases. The
   cis FDR also defines the threshold used for tissue eGene counts.
@@ -31,8 +37,8 @@ Review `config.yaml` before building.
 Preview and build with the Slurm profile.
 
 ```sh
-snakemake -n --profile slurm
-snakemake --profile slurm
+snakemake -n --profile slurm all validate
+snakemake --profile slurm all validate
 ```
 
 Use the `downloads`, `site` or `api` targets to build one part of the release.
@@ -141,15 +147,59 @@ Optional mash results are copied to
   external sort in project scratch space.
 - `site/autocomplete.json` is the sorted list of gene IDs.
 
-The portal's SQLite builders and readers still need integration with this
-layout. The `api` target currently prepares the inputs listed above.
+### SQLite indexes
+
+The default build and the `api` target run the portal's v5 builders through
+`steps/api.smk`. Prediction scores have an independent release cycle and
+are outside this workflow. The portal reads the manifest and indexes at `/api/v5/`. From its
+checkout, refresh the public site inventory after a release build with
+`python scripts/prepare_site.py --data-dir ../ratgtex-server-data/data/v5`.
+The portal README covers the static build and integration tests.
+
+- `api/phenotypes/{tissue}/{modality}.normalized.sqlite3` stores per-gene
+  vectors, coordinates, canonical IDs, sample order and gene thresholds from
+  the matching single-modality top table. There is no joint phenotype index.
+- `api/phenotypes/{tissue}/expression.tpm.sqlite3` uses the unnormalized BED
+  and includes genes filtered out of the normalized matrix.
+- `api/catalog.sqlite3` indexes genes, tissues, exons, status, top expression
+  and independent associations for all analyses. The joint analysis retains
+  the selected phenotype's modality separately.
+
+The manifest checks each database's release, builder hash and input hashes
+against the release inventory. Transfer the manifest and the files it lists
+together. Verify hashes before switching releases. The metadata does not
+require preserving filesystem timestamps. Keep space for the final databases
+and temporary copies of the databases being built concurrently.
+
+To rebuild a single missing index or preview a subset, target its path.
+
+```sh
+snakemake -n --profile slurm data/v5/api/phenotypes/Brain/RNA_editing.normalized.sqlite3
+```
+
+### Nominal validation
+
+The separate `validate` target checks the **indexed** normalized vectors,
+gene thresholds, VCF alleles, tissue cohort filters and modality-specific
+covariates against released top associations. For each tissue and modality
+it selects up to 12 positive-p-value leads, including strong, weak and
+fixed-seed random examples. The default maximum absolute difference in
+log10 p-values is 0.001. Both settings are in `config.yaml`.
+
+Each modality writes `reports/v5/nominal.{modality}.json`. The aggregate
+target fails on numerical disagreements and leaves these reports for review.
+Structural input errors fail the affected job immediately. Run `all validate`
+for a release check. Running Snakemake without targets builds the release
+and manifest without running the nominal tests. Running `api` alone does
+not refresh the manifest.
 
 ## Testing
 
 Run `python tests/test_release.py` from the checkout to exercise the complete
 workflow locally with a temporary synthetic dataset. The test checks file
 checksums, phenotype membership, grouped and joint results, distance signs
-and precision through the per-gene archive.
+and precision through the per-gene archive. It also queries both SQLite
+formats and runs the nominal validator against an indexed synthetic VCF.
 
 ## Original study downloads
 

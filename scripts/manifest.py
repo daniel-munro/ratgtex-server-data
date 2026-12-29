@@ -1,9 +1,11 @@
 """Inventory only declared products, independent of old releases on disk."""
 
+from contextlib import closing
 import csv
 import hashlib
 import json
 from pathlib import Path
+import sqlite3
 import subprocess
 
 
@@ -42,6 +44,28 @@ for tissue, sources in params.tissues.items():
     for field in ("sample_count", "expressed_gene_count", "egene_count"):
         row[field] = int(row[field])
 
+builder = Path(snakemake.input.builder)
+builder_hash = hashlib.sha256(builder.read_bytes()).hexdigest()
+files = list(inventory(params.products, output.parent))
+hashes = {Path(item["path"]).name: item["sha256"] for item in files}
+for item in files:
+    if item["kind"] not in ("phenotype_index", "catalog"):
+        continue
+    path = output.parent / item["path"]
+    with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+        meta = {k: json.loads(v) for k, v in db.execute("SELECT key,value FROM metadata")}
+    if meta["release"] != params.version or meta["builder_sha256"] != builder_hash:
+        raise ValueError(f"Wrong release or builder for {path}")
+    if item["kind"] == "phenotype_index":
+        if any(item[key] != meta[key] for key in ("modality", "scale", "tissue")):
+            raise ValueError(f"Wrong phenotype index: {path}")
+    elif meta["analyses"] != params.analyses:
+        raise ValueError(f"Wrong analysis list in {path}")
+    for name, digest in meta["sources"].items():
+        if hashes[name] != digest:
+            raise ValueError(f"{path} is stale for {name}")
+    item["format"] = meta["format"]
+
 manifest = {
     "schema_version": 1,
     "release": params.version,
@@ -53,9 +77,11 @@ manifest = {
     "modalities": params.modalities,
     "analyses": params.analyses,
     "repositories_at_build": {
+        "ratgtex-portal": revision(builder.parents[1]),
         "ratgtex-pipeline": revision(params.pipeline_dir),
         "ratgtex-server-data": revision(Path(snakemake.scriptdir).parent),
     },
-    "files": list(inventory(params.products, output.parent)),
+    "builder_sha256": builder_hash,
+    "files": files,
 }
 output.write_text(json.dumps(manifest, indent=2) + "\n")

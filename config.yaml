@@ -10,6 +10,10 @@ mapping:
   cis_fdr: 0.05
 
 ratgtex: ../ratgtex
+portal: ../ratgtex-portal
+validation:
+  pairs_per_dataset: 12
+  log10_tolerance: 0.001
 twas_models: ../rat-twas-hub/data/all_models.tsv
 # Set to the v5 expression tissue_gene_leads.tsv.gz when available.
 mash_leads: null

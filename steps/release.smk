@@ -34,6 +34,9 @@ register("gene_status", rules.gene_status.output[0])
 register("top_expressed_genes", rules.median_gene_expression.output.top)
 register("significant_eqtls", rules.significant_eqtls.output.archive)
 register("autocomplete", rules.gene_info.output.autocomplete)
+register("catalog", rules.api_catalog.output[0])
+register("phenotype_index", normalized_index, tissue=tissues, modality=modalities, scale=["normalized"])
+register("phenotype_index", tpm_index, tissue=tissues, modality=["expression"], scale=["tpm"])
 
 
 def files_in(directory):
@@ -60,6 +63,7 @@ rule api:
 rule manifest:
     input:
         files=[p["path"] for p in products],
+        builder=builder,
     output:
         f"{out}/manifest.json"
     params:
