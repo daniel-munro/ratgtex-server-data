@@ -30,6 +30,11 @@ def prepare(work):
 
     config = yaml.safe_load((ROOT / "config.yaml").read_text())
     config.update(ratgtex=".", portal=str((ROOT / config["portal"]).resolve()), twas_models="models.tsv", geo={"Brain": "GSE1"})
+    config.update(predict="predict", prediction_cohort="round11_3")
+    prediction = "predict/data/predictions/v5/round11_3/"
+    write(prediction + "phenotype_stats.tsv.gz",
+          "tissue\tmodality\tgene_id\tphenotype_id\nBrain\texpression\tG\texpression~G\n"
+          "Brain\tRNA_editing\tG\tRNA_editing~G__chr1_41\n")
     write("config.yaml", yaml.safe_dump(config))
     write("config/config.yaml", """version: v5
 genotypes: {panel: panel, metadata: meta.csv}
@@ -85,6 +90,8 @@ cross_modality: true
         write(qtl + "_independent_qtl.txt.gz", header + "\trank\n" + row + "\t1\n")
         if mode == "cross_modality":
             continue
+        write(prediction + f"matrices/pred-round11_3-Brain-{mode}.tsv.gz",
+              f"phenotype_id\t001\t002\n{pid}\t0.0020\t-0.7\n")
         bed = f"#chr\tstart\tend\tphenotype_id\t{samples}\nchr1\t49\t50\t{pid}\t1\t2\t3\t4\n"
         if mode == "expression":
             write(extra + "expr.log2.bed.gz", bed)
@@ -102,8 +109,13 @@ class ReleaseTest(unittest.TestCase):
             work = Path(tmp)
             prepare(work)
             subprocess.run(["snakemake", "--snakefile", str(ROOT / "Snakefile"),
-                            "--cores", "2", "--executor", "local", "all", "validate"], cwd=work, check=True,
+                            "--cores", "2", "--executor", "local", "all", "validate", "predictions"], cwd=work, check=True,
                            env={**os.environ, "XDG_CACHE_HOME": str(work / "cache")})
+            panel = work / "data/predictions/v5/round11_3"
+            info = json.loads((panel / "predictions.json").read_text())
+            self.assertEqual((info["rat_count"], info["phenotype_count"], info["gene_count"]), (2, 2, 1))
+            with ZipFile(panel / "api/pred-round11_3-Brain-RNA_editing.zip") as z:
+                self.assertEqual(z.read("genes/G.tsv"), b"RNA_editing~G__chr1_41\t0.0020\t-0.7\n")
             release = work / "data/v5"
             manifest = json.loads((release / "manifest.json").read_text())
             files = {}

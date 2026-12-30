@@ -42,6 +42,7 @@ include: "steps/genotypes.smk"
 include: "steps/phenotypes.smk"
 include: "steps/qtl.smk"
 include: "steps/api.smk"
+include: "steps/predictions.smk"
 include: "steps/release.smk"
 
 

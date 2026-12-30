@@ -2,7 +2,7 @@
 
 This Snakemake workflow prepares the [RatGTEx pipeline](https://github.com/daniel-munro/ratgtex-pipeline)
 results for [ratgtex.org](https://ratgtex.org). It produces public downloads,
-inputs for the [API](https://github.com/daniel-munro/ratgtex/tree/main/api),
+inputs for the [API](https://github.com/daniel-munro/ratgtex-portal/tree/main/api),
 an autocomplete list and a release manifest.
 
 ## Building a release
@@ -10,7 +10,7 @@ an autocomplete list and a release manifest.
 Run from this checkout after the upstream workflow has completed QTL extras.
 Install Snakemake, PyYAML, pandas, gtfparse, R with tidyverse and jsonlite,
 bgzip and GNU sort. The API jobs also use NumPy, SciPy and pysam. Keep the
-pipeline, server-data and [portal](https://github.com/daniel-munro/ratgtex)
+pipeline, server-data and [portal](https://github.com/daniel-munro/ratgtex-portal)
 checkouts separate. The manifest records all three Git revisions.
 
 Review `config.yaml` before building.
@@ -150,8 +150,7 @@ Optional mash results are copied to
 ### SQLite indexes
 
 The default build and the `api` target run the portal's v5 builders through
-`steps/api.smk`. Prediction scores have an independent release cycle and
-are outside this workflow. The portal reads the manifest and indexes at `/api/v5/`. From its
+`steps/api.smk`. The portal reads the manifest and indexes at `/api/v5/`. From its
 checkout, refresh the public site inventory after a release build with
 `python scripts/prepare_site.py --data-dir ../ratgtex-server-data/data/v5`.
 The portal README covers the static build and integration tests.
@@ -193,13 +192,47 @@ for a release check. Running Snakemake without targets builds the release
 and manifest without running the nominal tests. Running `api` alone does
 not refresh the manifest.
 
+## RNA prediction releases
+
+The separate `predictions` target packages one panel from
+[ratgtex-predict](https://github.com/daniel-munro/ratgtex-predict).
+Run this target separately from `all` and `api`. It uses the main release's
+model version, tissues and modalities. To publish predictions for another
+genotype round, change `prediction_cohort` in config.yaml. Review the upstream
+`model_coverage.tsv.gz` before publishing. The prediction inputs come from
+`../ratgtex-predict/data/predictions/{version}/{cohort}/`.
+
+```sh
+snakemake -n --profile slurm predictions
+snakemake --profile slurm predictions
+```
+
+Under `data/predictions/{version}/{cohort}/`, the workflow copies the original
+matrices into `downloads/` and builds one gene-indexed ZIP per matrix in
+`api/`. Allow room for the downloads, ZIPs and one uncompressed matrix per
+concurrent index job. Target a single ZIP to test indexing, for example
+`data/predictions/v5/round11_3/api/pred-round11_3-Liver-RNA_editing.zip`.
+
+The final step checks RFID membership across archives and matches the
+indexed phenotype IDs to each tissue and modality's statistics. The resulting
+`predictions.json` records the model version, genotype round and release
+counts. Counts include distinct modality and phenotype
+ID pairs across tissues and include zero-count genes in the gene table.
+
+Publish the matching pieces together. Serve `downloads/` at `/data/predict/`,
+point `RATGTEX_PREDICTION_DIR` to the private `api/` directory, and copy
+`predictions.json` to the portal's `_data/predictions.json` before rebuilding
+the site and restarting the API. Keep the upstream sample mapping private.
+
 ## Testing
 
-Run `python tests/test_release.py` from the checkout to exercise the complete
+Run `python -m unittest discover -s tests` from the checkout to exercise the complete
 workflow locally with a temporary synthetic dataset. The test checks file
 checksums, phenotype membership, grouped and joint results, distance signs
 and precision through the per-gene archive. It also queries both SQLite
 formats and runs the nominal validator against an indexed synthetic VCF.
+Prediction tests cover canonical phenotype IDs, score string
+preservation, RFID ordering, model inventory mismatches and gene counts.
 
 ## Original study downloads
 

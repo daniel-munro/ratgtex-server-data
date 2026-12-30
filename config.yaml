@@ -33,3 +33,7 @@ geo:
   PL3: GSE325425
   pVTA1: GSE325426
   RMTg: GSE325609
+
+# Prediction models follow the release. The genotype round can change independently.
+predict: ../ratgtex-predict
+prediction_cohort: round11_3
