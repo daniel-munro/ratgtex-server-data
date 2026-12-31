@@ -6,8 +6,9 @@ pred_source = Path(config["predict"]) / pred_base
 pred_matrices = pred_source / "matrices"
 
 pred_name = "pred-" + pred_round + "-{pred_tissue}-{pred_modality}"
-pred_download = pred_base + "/downloads/" + pred_name + ".tsv.gz"
-pred_zip = pred_base + "/api/" + pred_name + ".zip"
+pred_public_name = f"{pred_name}.{version}"
+pred_download = pred_base + "/downloads/" + pred_public_name + ".tsv.gz"
+pred_zip = pred_base + "/api/" + pred_public_name + ".zip"
 pred_inventory = pred_base + "/work/" + pred_name + ".tsv"
 pred_dims = dict(pred_tissue=tissues, pred_modality=modalities)
 
@@ -36,8 +37,8 @@ rule prediction_metadata:
         archives=expand(pred_zip, **pred_dims)
     output:
         panel=pred_base + "/predictions.json",
-        counts=pred_base + "/downloads/gene_heritable_phenotype_counts.tsv",
-        stats=pred_base + "/downloads/phenotype_stats.tsv.gz"
+        counts=f"{pred_base}/downloads/gene_heritable_phenotype_counts.{pred_round}.{version}.tsv",
+        stats=f"{pred_base}/downloads/phenotype_stats.{pred_round}.{version}.tsv.gz"
     params:
         models=version, cohort=pred_round,
         tissues=tissues, modalities=modalities

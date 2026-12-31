@@ -210,8 +210,16 @@ snakemake --profile slurm predictions
 Under `data/predictions/{version}/{cohort}/`, the workflow copies the original
 matrices into `downloads/` and builds one gene-indexed ZIP per matrix in
 `api/`. Allow room for the downloads, ZIPs and one uncompressed matrix per
-concurrent index job. Target a single ZIP to test indexing, for example
-`data/predictions/v5/round11_3/api/pred-round11_3-Liver-RNA_editing.zip`.
+concurrent index job. Packaged filenames include both the genotype round
+and model version. For example, the v5 round11_3 panel includes
+
+- `downloads/pred-round11_3-Heart-splicing.v5.tsv.gz`
+- `api/pred-round11_3-Heart-splicing.v5.zip`
+- `downloads/phenotype_stats.round11_3.v5.tsv.gz`
+- `downloads/gene_heritable_phenotype_counts.round11_3.v5.tsv`
+
+To test indexing for one matrix, target the corresponding ZIP under
+`data/predictions/v5/round11_3/api/`.
 
 The final step checks RFID membership across archives and matches the
 indexed phenotype IDs to each tissue and modality's statistics. The resulting

@@ -114,7 +114,13 @@ class ReleaseTest(unittest.TestCase):
             panel = work / "data/predictions/v5/round11_3"
             info = json.loads((panel / "predictions.json").read_text())
             self.assertEqual((info["rat_count"], info["phenotype_count"], info["gene_count"]), (2, 2, 1))
-            with ZipFile(panel / "api/pred-round11_3-Brain-RNA_editing.zip") as z:
+            self.assertEqual({path.name for path in (panel / "downloads").iterdir()}, {
+                "pred-round11_3-Brain-expression.v5.tsv.gz",
+                "pred-round11_3-Brain-RNA_editing.v5.tsv.gz",
+                "phenotype_stats.round11_3.v5.tsv.gz",
+                "gene_heritable_phenotype_counts.round11_3.v5.tsv",
+            })
+            with ZipFile(panel / "api/pred-round11_3-Brain-RNA_editing.v5.zip") as z:
                 self.assertEqual(z.read("genes/G.tsv"), b"RNA_editing~G__chr1_41\t0.0020\t-0.7\n")
             release = work / "data/v5"
             manifest = json.loads((release / "manifest.json").read_text())
